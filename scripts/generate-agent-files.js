@@ -125,19 +125,33 @@ function patchIndexHtml(docs) {
 
 const pageTitle = (t) => `${t} — Belt`;
 
+// Replaces the content of an existing <meta> tag in place. The homepage's tags can't be left
+// in and a second set appended: X, Discord and Slack read the first og:title they meet, so every
+// shared docs link would unfurl with the homepage's title. Throws if the tag is missing so a
+// change to index.html can't silently bring the duplicates back.
+function setMeta(html, attr, key, content) {
+  const tag = new RegExp(`<meta ${attr}="${key}" content="[^"]*" />`);
+  if (!tag.test(html)) throw new Error(`index.html has no <meta ${attr}="${key}"> to replace`);
+  return html.replace(tag, () => `<meta ${attr}="${key}" content="${escapeHtml(content)}" />`);
+}
+
 // Per-route copy of the built index.html with its own head tags and rendered #root content.
+// The share image (og:image, twitter:image) is deliberately the homepage's.
 function routePage(template, { path, title, description, body }) {
   const url = `${SITE}${path}`;
-  const head =
-    `  <link rel="canonical" href="${url}" />\n` +
-    `    <meta property="og:type" content="article" />\n` +
-    `    <meta property="og:title" content="${escapeHtml(title)}" />\n` +
-    `    <meta property="og:description" content="${escapeHtml(description)}" />\n` +
-    `    <meta property="og:url" content="${url}" />\n`;
-  const html = template
-    .replace(/<title>.*?<\/title>/, `<title>${escapeHtml(title)}</title>`)
-    .replace(/<meta name="description" content=".*?" \/>/, `<meta name="description" content="${escapeHtml(description)}" />`)
-    .replace('</head>', `${head}  </head>`);
+  let html = template.replace(/<title>.*?<\/title>/, () => `<title>${escapeHtml(title)}</title>`);
+  for (const [attr, key, content] of [
+    ['name', 'description', description],
+    ['property', 'og:type', 'article'],
+    ['property', 'og:title', title],
+    ['property', 'og:description', description],
+    ['property', 'og:url', url],
+    ['name', 'twitter:title', title],
+    ['name', 'twitter:description', description],
+  ]) {
+    html = setMeta(html, attr, key, content);
+  }
+  html = html.replace('</head>', `  <link rel="canonical" href="${url}" />\n  </head>`);
   return withFallback(html, body);
 }
 
