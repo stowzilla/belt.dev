@@ -36,9 +36,10 @@ resource "aws_route53_zone" "main" {
 # --- ACM Certificate (must be in us-east-1 for CloudFront) ---
 
 resource "aws_acm_certificate" "website" {
-  provider          = aws.us_east_1
-  domain_name       = var.domain_name
-  validation_method = "DNS"
+  provider                  = aws.us_east_1
+  domain_name               = var.domain_name
+  subject_alternative_names = ["www.${var.domain_name}"]
+  validation_method         = "DNS"
 
   lifecycle {
     create_before_destroy = true
@@ -136,6 +137,33 @@ resource "aws_s3_bucket_policy" "website" {
   depends_on = [aws_s3_bucket_public_access_block.website]
 }
 
+# --- CloudFront Function to redirect www to apex ---
+
+resource "aws_cloudfront_function" "www_redirect" {
+  name    = "belt-www-redirect-${var.environment}"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-EOF
+    function handler(event) {
+      var request = event.request;
+      var host = request.headers.host.value;
+
+      if (host.startsWith('www.')) {
+        var newHost = host.substring(4);
+        return {
+          statusCode: 301,
+          statusDescription: 'Moved Permanently',
+          headers: {
+            'location': { value: 'https://' + newHost + request.uri }
+          }
+        };
+      }
+
+      return request;
+    }
+  EOF
+}
+
 # --- CloudFront ---
 
 resource "aws_cloudfront_origin_access_control" "website" {
@@ -156,7 +184,7 @@ resource "aws_cloudfront_distribution" "website" {
   enabled             = true
   is_ipv6_enabled     = true
   default_root_object = "index.html"
-  aliases             = [var.domain_name]
+  aliases             = [var.domain_name, "www.${var.domain_name}"]
 
   tags = {
     Name        = "Belt Website ${var.environment}"
@@ -169,6 +197,11 @@ resource "aws_cloudfront_distribution" "website" {
     target_origin_id       = "S3-${aws_s3_bucket.website.id}"
     compress               = true
     viewer_protocol_policy = "redirect-to-https"
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.www_redirect.arn
+    }
 
     forwarded_values {
       query_string = false
@@ -210,6 +243,18 @@ resource "aws_cloudfront_distribution" "website" {
 resource "aws_route53_record" "website" {
   zone_id = aws_route53_zone.main.zone_id
   name    = var.domain_name
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.website.domain_name
+    zone_id                = aws_cloudfront_distribution.website.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "website_www" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = "www.${var.domain_name}"
   type    = "A"
 
   alias {
