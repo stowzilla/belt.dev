@@ -114,6 +114,21 @@ resource "aws_iam_role_policy" "github_actions_deploy" {
         Resource = "*"
       },
       {
+        Sid    = "CloudFrontFunctions"
+        Effect = "Allow"
+        Action = [
+          "cloudfront:CreateFunction",
+          "cloudfront:DescribeFunction",
+          "cloudfront:GetFunction",
+          "cloudfront:UpdateFunction",
+          "cloudfront:PublishFunction",
+          "cloudfront:DeleteFunction",
+        ]
+        Resource = [
+          "arn:aws:cloudfront::${local.account_id}:function/belt-www-redirect-*",
+        ]
+      },
+      {
         Sid    = "Route53"
         Effect = "Allow"
         Action = [
