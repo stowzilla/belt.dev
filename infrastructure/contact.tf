@@ -155,7 +155,7 @@ resource "aws_iam_role_policy" "contact_lambda_rate_limit" {
 resource "aws_lambda_function" "contact" {
   function_name    = "belt-contact-${var.environment}"
   role             = aws_iam_role.contact_lambda.arn
-  runtime          = "nodejs20.x"
+  runtime          = "nodejs24.x"
   handler          = "index.handler"
   filename         = data.archive_file.contact_lambda.output_path
   source_code_hash = data.archive_file.contact_lambda.output_base64sha256
